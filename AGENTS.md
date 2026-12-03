@@ -147,6 +147,24 @@ docker run --rm -u 1000:1000 -e HOME=/tmp -v "$PWD":/work -w /work \
    -p:JellyfinTfm=net9.0 -p:JellyfinAbiVersion=10.11.11'
 ```
 
+### Audio end-to-end test (real browser)
+
+`scripts/audio-e2e/run.sh` plays a generated album through the built bundle
+(`Web/gaplessPlayer.js`, so rebuild the client first) in headless Firefox into
+a PulseAudio null sink, records it, and fails on any silence, waveform jump,
+or skipped/delayed audio (the right channel is noise used as a timeline, so a
+skip down to a fraction of a millisecond shows). Cases: `control-gap` /
+`control-skip` (albums with a known 50 ms gap or skip that must be found
+exactly, proving the recording can show one; media element route at 192 kHz
+only), `element-192k` / `direct-192k` (sink at 192 kHz, so the player switches
+its AudioContext to 44.1 kHz; output via the media element or straight to the
+destination) and `element-44k`. Options: `--cases`, `--repeat`, `--stress N`
+(busy loops during playback), `--tracks`, `--track-seconds`; the default run
+takes about 12 minutes, a `--tracks 3 --track-seconds 6` run about 2. Console
+and event logs land in `scripts/audio-e2e/out/`. It cannot reproduce desktop
+audio stacks (PipeWire, a real device clock), so a pass there does not clear a
+gap heard on a desktop.
+
 ## Distribution
 
 Source of truth is a private git host, mirrored to a public GitHub repo that the

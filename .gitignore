@@ -23,3 +23,7 @@ chrome_overrides/
 
 # client test bundles
 client/.test-build/
+
+# audio e2e recordings and logs
+scripts/audio-e2e/out/
+scripts/audio-e2e/__pycache__/
