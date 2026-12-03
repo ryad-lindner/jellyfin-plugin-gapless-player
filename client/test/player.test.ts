@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, test } from 'node:test';
-import { START_LEAD_SEC, createHarness, disposeAll, flush, holdDecode, holdFetch, track } from './fakes';
+import { ENDED_DELAY_SEC, START_LEAD_SEC, createHarness, disposeAll, flush, holdDecode, holdFetch, track } from './fakes';
 
 const TICKS_PER_MS = 10_000;
 
@@ -867,4 +867,40 @@ test('play next during a waiting RepeatAll wrap shifts the playing item by all i
     await h.ctx().advance(121);
     assert.deepEqual(h.ctx().audible(), ['Y']);
     assert.deepEqual(h.log(), ['start C', 'stop C@10000>A', 'start A', 'stop A@120000>Y', 'start Y']);
+});
+
+test('with debug logging the player logs the installed plugin version and the bundle build', (t) => {
+    const debug = t.mock.method(console, 'debug', () => {});
+    createHarness({ scriptData: { debugLogging: 'true', version: '1.2.3.4' } });
+
+    const loaded = debug.mock.calls.find(c => c.arguments[0] === '[GaplessPlayer] loaded');
+    assert.deepEqual(loaded?.arguments[1], { plugin: '1.2.3.4', bundle: 'test' });
+});
+
+test('without debug logging the player logs nothing on load', (t) => {
+    const debug = t.mock.method(console, 'debug', () => {});
+    createHarness({ scriptData: { version: '1.2.3.4' } });
+
+    assert.equal(debug.mock.calls.length, 0);
+});
+
+test('a next item decoded after its start time starts late and logs by how much', async (t) => {
+    const h = createHarness({ settings: { enableWebAudioGaplessDebug: 'true' } });
+    const release = holdFetch('B');
+    await playAlbum(h, [track('A', 120), track('B', 90)]);
+    // Past A's end, before its ended event: B's start time has passed.
+    await h.ctx().advance(START_LEAD_SEC + 120 + ENDED_DELAY_SEC / 2);
+    release();
+    await flush();
+    const debug = t.mock.method(console, 'debug', () => {});
+
+    await h.ctx().advance(ENDED_DELAY_SEC);
+
+    assert.deepEqual(h.log(), ['start A', 'stop A@120000>B', 'start B']);
+    assert.deepEqual(h.ctx().audible(), ['B']);
+    const late = debug.mock.calls.find(c => c.arguments[0] === '[GaplessPlayer] next item was decoded too late to schedule; starting it late');
+    assert.ok(late, 'the late start is logged');
+    const { index, lateBySec } = late.arguments[1] as { index: number; lateBySec: number };
+    assert.equal(index, 1);
+    assert.ok(Math.abs(lateBySec - ENDED_DELAY_SEC) < 1 / 48_000, `late by ${lateBySec}s`);
 });

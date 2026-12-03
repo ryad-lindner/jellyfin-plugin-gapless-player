@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Gapless audio e2e</title>
+<script>
+// Console arguments as text: the test runner only sees opaque handles for objects.
+window.e2e = { log: [], console: [], done: false, handoff: null, error: null };
+for (const level of ['debug', 'log', 'info', 'warn', 'error']) {
+    const original = console[level];
+    console[level] = (...args) => {
+        window.e2e.console.push(`${level}: ${args.map(describe).join(' ')}`);
+        original.apply(console, args);
+    };
+}
+function describe(value) {
+    if (value instanceof Error) {
+        return `${value.name}: ${value.message}`;
+    }
+    if (typeof value === 'string') {
+        return value;
+    }
+    try {
+        return JSON.stringify(value);
+    } catch {
+        return String(value);
+    }
+}
+window.addEventListener('unhandledrejection', (e) => window.e2e.console.push(`unhandledrejection: ${describe(e.reason)}`));
+</script>
+<script id="gapless-player-plugin" data-debug-logging="true" src="gaplessPlayer.js"></script>
+</head>
+<body>
+<script>
+// Stand-ins for the jellyfin-web objects the plugin receives; only what the
+// player uses. Events mirror jellyfin-web: handlers get (event, ...args).
+
+function makeEvents() {
+    const handlers = new Map();
+    const list = (target, name) => {
+        let byName = handlers.get(target);
+        if (!byName) {
+            byName = new Map();
+            handlers.set(target, byName);
+        }
+        if (!byName.has(name)) {
+            byName.set(name, []);
+        }
+        return byName.get(name);
+    };
+    return {
+        on: (target, name, handler) => list(target, name).push(handler),
+        off: (target, name, handler) => {
+            const handlersFor = list(target, name);
+            const i = handlersFor.indexOf(handler);
+            if (i >= 0) {
+                handlersFor.splice(i, 1);
+            }
+        },
+        trigger: (target, name, args = []) => {
+            for (const handler of [...list(target, name)]) {
+                handler({ type: name }, ...args);
+            }
+        }
+    };
+}
+
+window.startAlbum = (tracks, settings) => playAlbum(tracks, settings).catch((err) => {
+    window.e2e.error = describe(err);
+    window.e2e.done = true;
+});
+
+async function playAlbum(tracks, settings) {
+    const store = new Map(Object.entries(settings));
+    const events = makeEvents();
+    const PluginClass = await window.GaplessPlayer();
+    const player = new PluginClass({
+        events,
+        appSettings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },
+        playbackManager: {
+            play: (options) => {
+                window.e2e.handoff = JSON.stringify(options);
+                window.e2e.done = true;
+                return Promise.resolve();
+            }
+        },
+        appHost: {}
+    });
+    events.on(player, 'itemstarted', (_e, item) => {
+        window.e2e.log.push({ type: 'start', id: item.Id, at: performance.now() });
+    });
+    events.on(player, 'itemstopped', (_e, info) => {
+        window.e2e.log.push({ type: 'stop', id: info.item.Id, at: performance.now() });
+        if (!info.nextItem) {
+            window.e2e.done = true;
+        }
+    });
+    const items = tracks.map(t => ({
+        Id: t.id,
+        Name: t.id,
+        MediaType: 'Audio',
+        RunTimeTicks: Math.round(t.seconds * 1e7),
+        Url: t.url,
+        ServerId: 'e2e'
+    }));
+    await player.play({ items });
+}
+</script>
+</body>
+</html>
