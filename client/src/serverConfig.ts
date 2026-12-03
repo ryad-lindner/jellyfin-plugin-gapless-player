@@ -10,6 +10,7 @@ export interface ServerConfig {
     debugLogging: boolean;
     notifications: boolean;
     notificationsBackgroundOnly: boolean;
+    version: string | null;
 }
 
 export function getServerConfig(): ServerConfig {
@@ -18,6 +19,7 @@ export function getServerConfig(): ServerConfig {
         debugLogging: data.debugLogging === 'true',
         notifications: data.notifications === 'true',
         // Default on: a notification for the tab you are looking at is noise.
-        notificationsBackgroundOnly: data.notificationsBackgroundOnly !== 'false'
+        notificationsBackgroundOnly: data.notificationsBackgroundOnly !== 'false',
+        version: data.version || null
     };
 }

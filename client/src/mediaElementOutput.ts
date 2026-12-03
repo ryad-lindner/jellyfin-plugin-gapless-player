@@ -92,9 +92,14 @@ export class MediaElementOutput {
         }
     };
 
-    constructor(context: AudioContext, private readonly _input: AudioNode, private readonly _onExternalPause: () => void) {
+    constructor(
+        context: AudioContext,
+        private readonly _input: AudioNode,
+        private readonly _onExternalPause: () => void,
+        { direct = false } = {}
+    ) {
         this._destination = context.destination;
-        if (typeof context.createMediaStreamDestination === 'function' && typeof Audio === 'function') {
+        if (!direct && typeof context.createMediaStreamDestination === 'function' && typeof Audio === 'function') {
             try {
                 const streamNode = context.createMediaStreamDestination();
                 const element = sharedElement();

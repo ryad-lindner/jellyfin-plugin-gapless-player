@@ -26,7 +26,11 @@ const LOG_PREFIX = '[GaplessPlayer]';
 
 const SETTING_ENABLED = 'enableWebAudioGapless';
 const SETTING_DEBUG = 'enableWebAudioGaplessDebug';
+// Diagnostic: 'true' bypasses the media element (no OS media session).
+const SETTING_DIRECT_OUTPUT = 'enableWebAudioGaplessDirectOutput';
 const SETTING_VOLUME = 'volume';
+
+declare const __BUILD_ID__: string;
 
 type AudioContextConstructor = typeof AudioContext;
 type RepeatMode = 'RepeatNone' | 'RepeatOne' | 'RepeatAll';
@@ -331,6 +335,7 @@ class WebAudioGaplessPlayer {
         // Let the now-playing-bar toggle restart the queue on the other player.
         setToggleDeps(deps);
         initNotifications(deps);
+        this.debugLog('loaded', { plugin: getServerConfig().version, bundle: __BUILD_ID__ });
     }
 
     // --- Local settings (localStorage via appSettings) ---------------------
@@ -1103,7 +1108,8 @@ class WebAudioGaplessPlayer {
     private _createOutput(context: AudioContext, gainNode: GainNode): MediaElementOutput {
         // The browser paused the element (e.g. audio focus lost): pause like
         // the stock player instead of running the clock without sound.
-        return new MediaElementOutput(context, gainNode, () => this.pause());
+        const direct = this._appSettings.get(SETTING_DIRECT_OUTPUT) === 'true';
+        return new MediaElementOutput(context, gainNode, () => this.pause(), { direct });
     }
 
     private _markPaused(): void {
@@ -1752,6 +1758,11 @@ class WebAudioGaplessPlayer {
             const nextBuffer = this._decoded.get(nextIndex);
             if (nextBuffer) {
                 const startTime = snapToFrame(audioContext.currentTime, audioContext.sampleRate);
+                const plannedStart = this._schedule.get(nextIndex)?.startTime;
+                this.debugLog('next item was decoded too late to schedule; starting it late', {
+                    index: nextIndex,
+                    lateBySec: plannedStart != null ? startTime - plannedStart : null
+                });
                 this._schedule.set(nextIndex, { startTime, playbackId });
                 this._scheduleIndex(nextIndex, nextBuffer, startTime, 0, playbackId);
             }

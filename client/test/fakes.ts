@@ -285,7 +285,7 @@ function flacBody(id: string, bytes: Uint8Array, signal?: AbortSignal): Readable
 export const START_LEAD_SEC = 0.05;
 
 /** Web Audio delivers 'ended' after the render quantum that played the last frame. */
-const ENDED_DELAY_SEC = 128 / 48_000;
+export const ENDED_DELAY_SEC = 128 / 48_000;
 
 export interface FakeBuffer {
     duration: number;
@@ -618,7 +618,6 @@ function installGlobals(): void {
         location: { href: 'https://jf.test/web/' }
     });
     g.document = {
-        getElementById: () => null,
         hidden: false,
         hasFocus: () => true,
         body: {
@@ -662,10 +661,15 @@ export function disposeAll(): void {
     }
 }
 
-/** samePage: keep the page (document, Audio elements) of the previous harness, like a new player in the same tab. */
-export function createHarness({ samePage = false } = {}): Harness {
+/**
+ * samePage: keep the page (document, Audio elements) of the previous harness, like a new player in the same tab.
+ * scriptData: the data attributes the server puts on the injected script tag of a new page.
+ */
+export function createHarness({ samePage = false, scriptData = {} as Record<string, string>, settings: initialSettings = {} as Record<string, string> } = {}): Harness {
     if (!samePage) {
         installGlobals();
+        (globalThis.document as unknown as { getElementById: (id: string) => unknown }).getElementById =
+            id => id === 'gapless-player-plugin' ? { dataset: scriptData } : null;
         FakeAudio.instances = [];
     }
     FakeAudioContext.instances = [];
@@ -728,7 +732,7 @@ export function createHarness({ samePage = false } = {}): Harness {
         }
     };
 
-    const settings = new Map<string, string>();
+    const settings = new Map<string, string>(Object.entries(initialSettings));
     player = new WebAudioGaplessPlayer({
         events,
         appSettings: { get: k => settings.get(k), set: (k, v) => settings.set(k, v) },

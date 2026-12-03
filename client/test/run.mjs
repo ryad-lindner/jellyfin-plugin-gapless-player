@@ -15,6 +15,7 @@ await build({
     target: ['node24'],
     outdir,
     outExtension: { '.js': '.mjs' },
+    define: { __BUILD_ID__: '"test"' },
     logLevel: 'warning'
 });
 

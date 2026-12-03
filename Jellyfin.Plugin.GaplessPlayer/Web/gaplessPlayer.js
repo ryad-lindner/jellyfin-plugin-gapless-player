@@ -279,7 +279,7 @@
     return element;
   }
   var MediaElementOutput = class {
-    constructor(context, _input, _onExternalPause) {
+    constructor(context, _input, _onExternalPause, { direct = false } = {}) {
       this._input = _input;
       this._onExternalPause = _onExternalPause;
       this._streamNode = null;
@@ -305,7 +305,7 @@
         }
       };
       this._destination = context.destination;
-      if (typeof context.createMediaStreamDestination === "function" && typeof Audio === "function") {
+      if (!direct && typeof context.createMediaStreamDestination === "function" && typeof Audio === "function") {
         try {
           const streamNode = context.createMediaStreamDestination();
           const element = sharedElement();
@@ -419,7 +419,8 @@
       debugLogging: data.debugLogging === "true",
       notifications: data.notifications === "true",
       // Default on: a notification for the tab you are looking at is noise.
-      notificationsBackgroundOnly: data.notificationsBackgroundOnly !== "false"
+      notificationsBackgroundOnly: data.notificationsBackgroundOnly !== "false",
+      version: data.version || null
     };
   }
 
@@ -862,6 +863,7 @@
   var LOG_PREFIX4 = "[GaplessPlayer]";
   var SETTING_ENABLED2 = "enableWebAudioGapless";
   var SETTING_DEBUG = "enableWebAudioGaplessDebug";
+  var SETTING_DIRECT_OUTPUT = "enableWebAudioGaplessDirectOutput";
   var SETTING_VOLUME = "volume";
   function getAudioContextConstructor() {
     return window.AudioContext || window.webkitAudioContext;
@@ -1046,6 +1048,7 @@
       this._volume = this.getSavedVolumeLevel();
       setToggleDeps(deps2);
       initNotifications(deps2);
+      this.debugLog("loaded", { plugin: getServerConfig().version, bundle: "46723dff5b12" });
     }
     // --- Local settings (localStorage via appSettings) ---------------------
     /** Installed = enabled: default true when the setting has never been set. */
@@ -1609,7 +1612,8 @@
       }
     }
     _createOutput(context, gainNode) {
-      return new MediaElementOutput(context, gainNode, () => this.pause());
+      const direct = this._appSettings.get(SETTING_DIRECT_OUTPUT) === "true";
+      return new MediaElementOutput(context, gainNode, () => this.pause(), { direct });
     }
     _markPaused() {
       this._isPaused = true;
@@ -2107,6 +2111,11 @@
         const nextBuffer = this._decoded.get(nextIndex);
         if (nextBuffer) {
           const startTime = snapToFrame(audioContext.currentTime, audioContext.sampleRate);
+          const plannedStart = this._schedule.get(nextIndex)?.startTime;
+          this.debugLog("next item was decoded too late to schedule; starting it late", {
+            index: nextIndex,
+            lateBySec: plannedStart != null ? startTime - plannedStart : null
+          });
           this._schedule.set(nextIndex, { startTime, playbackId });
           this._scheduleIndex(nextIndex, nextBuffer, startTime, 0, playbackId);
         }

@@ -537,3 +537,12 @@ test('a new queue right after stop takes over the element before the pause event
     await flush();
     assert.equal(element().srcObject, h.ctx().streamDestination?.stream, 'the stopped output does not release it');
 });
+
+test('the direct-output setting bypasses the media element', async () => {
+    const h = createHarness({ settings: { enableWebAudioGaplessDirectOutput: 'true' } });
+    await playAlbum(h, [track('A', 120)]);
+
+    assert.deepEqual(h.ctx().audible(), ['A']);
+    assert.equal(gainOutput(h), h.ctx().destination);
+    assert.equal(FakeAudio.instances.length, 0);
+});
