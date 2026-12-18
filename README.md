@@ -42,6 +42,10 @@ without gaps. The normal HTML audio player stays as the fallback.
   (needs 10.11.11 or later) and it gets no further features or fixes.
 - A browser with Web Audio support (all current browsers).
 - The web client served by the same server (default deployments).
+- Desktop and app clients that wrap the web client (for example Jellyfin Media
+  Player) are not supported. Where the client's device profile cannot provide
+  audio streams to the gapless player, the plugin steps aside: the client's own
+  player plays music, without gapless, and the ∞ toggle is hidden.
 
 ## Installation
 
@@ -175,6 +179,8 @@ fields in `artifacts/`.
 ## Limitations
 
 - Audio only; video/photo/book are handled by the stock players.
+- Browser web client only; see [Requirements](#requirements) for wrapping
+  clients such as Jellyfin Media Player.
 - Repeat and shuffle are supported; playback rate and crossfade are not.
 - RepeatOne restarts the track at the boundary (near-gapless, not
   sample-accurate looping).

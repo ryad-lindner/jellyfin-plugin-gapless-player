@@ -48,6 +48,15 @@ plugin has no dependency (FT's exact-ABI manifest also hides it on newer 12.x).
 Enable/disable is live because the middleware checks `Plugin.Instance.Configuration.Enabled`
 per request (a web-client reload applies it; no server restart).
 
+Host profile check: stock `getStreamUrls` builds the queue's stream URLs from
+the host device profile (`appHost.getDeviceProfile`) and dereferences its
+`DirectPlayProfiles` and first Audio/Streaming transcoding profile unchecked.
+Jellyfin Media Player's mpv profile lacks the latter, which failed every queue
+(GitHub issue #3). The player checks the profile once at construction and then
+declines queues (`canPlayItem`) and hides the toggle (`setHostSupported`); it
+claims until the check resolves or if it fails. This is a capability check,
+not client support: wrapping clients are not supported.
+
 Middleware notes: it strips `Accept-Encoding`/conditional headers on the
 intercepted requests to force a full uncompressed 200, buffers the response,
 rewrites by content-type (`text/html` → inject `<script>` before `</head>`;
@@ -272,5 +281,8 @@ users); release steps 5 and 6 follow the normal-versioning branch.
 - ReplayGain / audio normalization: the stock player applies the item's
   normalization gain; ours plays at raw level (volume-only `GainNode`). Parked
   until it is known to matter.
+- `client/test/host.test.ts`: the failing-check test does not assert that a new
+  now-playing bar still gets the toggle, and the `MutationObserver` stub it
+  installs is not removed between tests.
 - Middleware edge cases: HEAD and `Range` requests on the rewritten
   `index.html`/`config.json` paths; no cache headers on the served bundle.
