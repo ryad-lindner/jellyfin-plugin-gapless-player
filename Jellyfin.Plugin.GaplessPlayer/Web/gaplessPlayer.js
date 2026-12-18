@@ -547,6 +547,13 @@
   function setToggleDeps(value) {
     deps = value;
   }
+  var hostSupported = true;
+  function setHostSupported(value) {
+    hostSupported = value;
+    if (!value) {
+      document.querySelectorAll(`.${BUTTON_CLASS}`).forEach((button) => button.remove());
+    }
+  }
   function isEnabled() {
     const value = localStorage.getItem(SETTING_ENABLED);
     return value == null ? true : value === "true";
@@ -642,7 +649,7 @@
     return button;
   }
   function injectInto(container) {
-    if (container.querySelector(`.${BUTTON_CLASS}`)) {
+    if (!hostSupported || container.querySelector(`.${BUTTON_CLASS}`)) {
       return;
     }
     const button = createButton();
@@ -878,6 +885,10 @@
       MediaStreams: []
     };
   }
+  function canBuildAudioStreamUrls(profile) {
+    const { TranscodingProfiles: transcoding, DirectPlayProfiles: directPlay } = profile ?? {};
+    return Array.isArray(directPlay) && Array.isArray(transcoding) && transcoding.some((p) => p?.Type === "Audio" && p?.Context === "Streaming");
+  }
   function getStreamUrl(item) {
     return item?.PresetMediaSource?.StreamUrl || item?.PresetMediaSource?.Path || item?.Url || item?.Path;
   }
@@ -1041,6 +1052,8 @@
       this._gainNode = null;
       this._output = null;
       this._timeUpdateInterval = null;
+      // Claims until the host profile check resolves.
+      this._hostCanStream = true;
       this._events = deps2.events;
       this._appSettings = deps2.appSettings;
       this._playbackManager = deps2.playbackManager;
@@ -1048,7 +1061,23 @@
       this._volume = this.getSavedVolumeLevel();
       setToggleDeps(deps2);
       initNotifications(deps2);
-      this.debugLog("loaded", { plugin: getServerConfig().version, bundle: "46723dff5b12" });
+      this._checkHostProfile();
+      this.debugLog("loaded", { plugin: getServerConfig().version, bundle: "7ca9b54d9db2" });
+    }
+    _checkHostProfile() {
+      const getProfile = this._appHost.getDeviceProfile;
+      if (!getProfile) {
+        return;
+      }
+      Promise.resolve().then(() => getProfile.call(this._appHost)).then((profile) => {
+        this._hostCanStream = canBuildAudioStreamUrls(profile);
+        setHostSupported(this._hostCanStream);
+        if (!this._hostCanStream) {
+          console.info(`${LOG_PREFIX4} host device profile has no audio streaming transcoding profile; gapless playback disabled`);
+        }
+      }, (err) => {
+        console.warn(`${LOG_PREFIX4} host device profile check failed`, err);
+      });
     }
     // --- Local settings (localStorage via appSettings) ---------------------
     /** Installed = enabled: default true when the setting has never been set. */
@@ -1085,7 +1114,7 @@
       return (mediaType || "").toLowerCase() === "audio";
     }
     canPlayItem(item, playOptions = {}) {
-      if (!this.isGaplessEnabled()) {
+      if (!this._hostCanStream || !this.isGaplessEnabled()) {
         return false;
       }
       if (playOptions.enableWebAudioGapless === false || item?.GaplessFallback) {

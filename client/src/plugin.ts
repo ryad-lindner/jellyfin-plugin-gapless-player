@@ -3,7 +3,7 @@ import { FlacChunker, type FlacChunk, type FlacHeader, id3TagLength, probeFlac }
 import { MediaElementOutput, setMediaPosition } from './mediaElementOutput';
 import { initNotifications } from './notifications';
 import { getServerConfig } from './serverConfig';
-import { setToggleDeps } from './toggle';
+import { setHostSupported, setToggleDeps } from './toggle';
 import { TrackAudio, TrackVoice, snapToFrame } from './trackAudio';
 
 const TICKS_PER_MS = 10000;
@@ -102,6 +102,19 @@ function getMediaSource(item?: GaplessItem | null): GaplessMediaSource {
         RunTimeTicks: item?.RunTimeTicks,
         MediaStreams: []
     };
+}
+
+// Stock playbackManager builds the queue's stream URLs from the host profile's
+// DirectPlayProfiles and first Audio/Streaming transcoding profile without
+// checking them. A host profile lacking them (Jellyfin Media Player's) fails
+// every gapless queue with a playback error, so the player leaves audio to the
+// host's own player.
+function canBuildAudioStreamUrls(profile: unknown): boolean {
+    const { TranscodingProfiles: transcoding, DirectPlayProfiles: directPlay } =
+        (profile ?? {}) as { TranscodingProfiles?: unknown; DirectPlayProfiles?: unknown };
+    return Array.isArray(directPlay)
+        && Array.isArray(transcoding)
+        && transcoding.some((p: { Type?: unknown; Context?: unknown } | null) => p?.Type === 'Audio' && p?.Context === 'Streaming');
 }
 
 function getStreamUrl(item?: GaplessItem | null): string | null | undefined {
@@ -325,6 +338,8 @@ class WebAudioGaplessPlayer {
     private _gainNode: GainNode | null = null;
     private _output: MediaElementOutput | null = null;
     private _timeUpdateInterval: ReturnType<typeof setInterval> | null = null;
+    // Claims until the host profile check resolves.
+    private _hostCanStream = true;
 
     constructor(deps: PluginDeps) {
         this._events = deps.events;
@@ -335,7 +350,27 @@ class WebAudioGaplessPlayer {
         // Let the now-playing-bar toggle restart the queue on the other player.
         setToggleDeps(deps);
         initNotifications(deps);
+        this._checkHostProfile();
         this.debugLog('loaded', { plugin: getServerConfig().version, bundle: __BUILD_ID__ });
+    }
+
+    private _checkHostProfile(): void {
+        const getProfile = this._appHost.getDeviceProfile;
+        if (!getProfile) {
+            return;
+        }
+
+        Promise.resolve()
+            .then(() => getProfile.call(this._appHost))
+            .then((profile) => {
+                this._hostCanStream = canBuildAudioStreamUrls(profile);
+                setHostSupported(this._hostCanStream);
+                if (!this._hostCanStream) {
+                    console.info(`${LOG_PREFIX} host device profile has no audio streaming transcoding profile; gapless playback disabled`);
+                }
+            }, (err: unknown) => {
+                console.warn(`${LOG_PREFIX} host device profile check failed`, err);
+            });
     }
 
     // --- Local settings (localStorage via appSettings) ---------------------
@@ -382,7 +417,7 @@ class WebAudioGaplessPlayer {
     }
 
     canPlayItem(item?: GaplessItem | null, playOptions: GaplessPlayOptions = {}): boolean {
-        if (!this.isGaplessEnabled()) {
+        if (!this._hostCanStream || !this.isGaplessEnabled()) {
             return false;
         }
 

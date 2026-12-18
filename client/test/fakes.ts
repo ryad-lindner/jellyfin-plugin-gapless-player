@@ -5,6 +5,8 @@
  */
 import { FlacChunker, probeFlac } from '../src/flac';
 import WebAudioGaplessPlayer from '../src/plugin';
+import type { AppHostApi } from '../src/deps';
+import { setHostSupported } from '../src/toggle';
 
 export interface TestItem {
     Id: string;
@@ -608,8 +610,22 @@ export interface Harness {
 
 let bodyNodes: FakeAudio[] = [];
 
+export interface FakeToggleButton {
+    removed: boolean;
+    remove(): void;
+}
+
+export const toggleButtons: FakeToggleButton[] = [];
+
+export function addToggleButton(): FakeToggleButton {
+    const button = { removed: false, remove(): void { button.removed = true; } };
+    toggleButtons.push(button);
+    return button;
+}
+
 function installGlobals(): void {
     bodyNodes = [];
+    toggleButtons.length = 0;
     const g = globalThis as Record<string, unknown>;
     const storage = new Map<string, string>();
     g.window = Object.assign(globalThis, {
@@ -625,6 +641,9 @@ function installGlobals(): void {
                 node.attached = true;
                 bodyNodes.push(node);
             }
+        },
+        querySelectorAll(selector: string): FakeToggleButton[] {
+            return selector === '.gaplessToggleButton' ? toggleButtons.filter(b => !b.removed) : [];
         },
         querySelector(selector: string): FakeAudio | null {
             const [tag, cls] = selector.split('.');
@@ -664,10 +683,12 @@ export function disposeAll(): void {
 /**
  * samePage: keep the page (document, Audio elements) of the previous harness, like a new player in the same tab.
  * scriptData: the data attributes the server puts on the injected script tag of a new page.
+ * appHost: the host the web client injects (its getDeviceProfile, if any).
  */
-export function createHarness({ samePage = false, scriptData = {} as Record<string, string>, settings: initialSettings = {} as Record<string, string> } = {}): Harness {
+export function createHarness({ samePage = false, scriptData = {} as Record<string, string>, settings: initialSettings = {} as Record<string, string>, appHost = {} as AppHostApi } = {}): Harness {
     if (!samePage) {
         installGlobals();
+        setHostSupported(true);
         (globalThis.document as unknown as { getElementById: (id: string) => unknown }).getElementById =
             id => id === 'gapless-player-plugin' ? { dataset: scriptData } : null;
         FakeAudio.instances = [];
@@ -737,7 +758,7 @@ export function createHarness({ samePage = false, scriptData = {} as Record<stri
         events,
         appSettings: { get: k => settings.get(k), set: (k, v) => settings.set(k, v) },
         playbackManager,
-        appHost: {}
+        appHost
     });
     live.push(player);
 

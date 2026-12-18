@@ -12,6 +12,16 @@ export function setToggleDeps(value: PluginDeps): void {
     deps = value;
 }
 
+let hostSupported = true;
+
+/** A host the player cannot play on gets no toggle: it would do nothing. */
+export function setHostSupported(value: boolean): void {
+    hostSupported = value;
+    if (!value) {
+        document.querySelectorAll(`.${BUTTON_CLASS}`).forEach(button => button.remove());
+    }
+}
+
 function isEnabled(): boolean {
     // appSettings stores under the raw localStorage key, so this matches what
     // the player reads in canPlayItem().
@@ -121,7 +131,7 @@ function createButton(): HTMLElement {
 }
 
 function injectInto(container: Element): void {
-    if (container.querySelector(`.${BUTTON_CLASS}`)) {
+    if (!hostSupported || container.querySelector(`.${BUTTON_CLASS}`)) {
         return;
     }
 
