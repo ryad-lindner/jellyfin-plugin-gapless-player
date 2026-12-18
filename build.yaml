@@ -1,7 +1,7 @@
 ---
 name: "Gapless Player"
 guid: "399b650e-cca7-4f06-95a1-6b55f6fededc"
-version: "0.1.0.11"
+version: "0.1.0.12"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Gapless Web Audio playback for eligible audio queues."
@@ -16,8 +16,8 @@ owner: "ryad-lindner"
 artifacts:
 - "Jellyfin.Plugin.GaplessPlayer.dll"
 changelog: >
-  FLAC downloads stop once a track's declared length is decoded instead of
-  fetching audio that is never played, and FLAC tracks that are decoded as a
-  whole file are cut at their declared length as well. Requires Jellyfin 12.4
-  or later.
----
+  The player no longer breaks music playback in clients whose device profile
+  cannot stream audio to it, such as Jellyfin Media Player; there it leaves
+  audio to the client's own player (without gapless) and hides its toggle.
+  Debug logging now reports the installed plugin version and tracks that start
+  late. Requires Jellyfin 12.4 or later.
