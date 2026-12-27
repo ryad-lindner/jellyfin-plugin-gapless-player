@@ -61,7 +61,8 @@ Middleware notes: it strips `Accept-Encoding`/conditional headers on the
 intercepted requests to force a full uncompressed 200, buffers the response,
 rewrites by content-type (`text/html` → inject `<script>` before `</head>`;
 `config.json` → add `"GaplessPlayer"` to `plugins`), then fixes Content-Length
-and drops ETag. Requires `<FrameworkReference Include="Microsoft.AspNetCore.App" />`.
+and drops ETag. It runs before Jellyfin maps its pipeline to the configured base
+URL, so it strips that prefix itself before matching paths. Requires `<FrameworkReference Include="Microsoft.AspNetCore.App" />`.
 
 ## Player invariants — DO NOT BREAK
 

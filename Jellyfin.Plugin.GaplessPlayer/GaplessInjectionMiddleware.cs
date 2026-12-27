@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using MediaBrowser.Common.Net;
+using MediaBrowser.Controller.Configuration;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -27,16 +29,24 @@ public class GaplessInjectionMiddleware
 
     private readonly RequestDelegate _next;
     private readonly ILogger<GaplessInjectionMiddleware> _logger;
+    private readonly PathString _baseUrl;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GaplessInjectionMiddleware"/> class.
     /// </summary>
     /// <param name="next">Next middleware in the pipeline.</param>
     /// <param name="logger">Logger.</param>
-    public GaplessInjectionMiddleware(RequestDelegate next, ILogger<GaplessInjectionMiddleware> logger)
+    /// <param name="configurationManager">Server configuration manager.</param>
+    public GaplessInjectionMiddleware(
+        RequestDelegate next,
+        ILogger<GaplessInjectionMiddleware> logger,
+        IServerConfigurationManager configurationManager)
     {
         _next = next;
         _logger = logger;
+
+        // Read once: Jellyfin also maps its pipeline to the base URL at startup.
+        _baseUrl = configurationManager.GetNetworkConfiguration().BaseUrl;
     }
 
     /// <summary>
@@ -52,7 +62,11 @@ public class GaplessInjectionMiddleware
             return;
         }
 
-        var path = context.Request.Path.Value ?? string.Empty;
+        // This runs before Jellyfin strips the base URL from the path.
+        var requestPath = context.Request.Path;
+        var path = (requestPath.StartsWithSegments(_baseUrl, StringComparison.OrdinalIgnoreCase, out var relative)
+            ? relative
+            : requestPath).Value ?? string.Empty;
 
         if (path.EndsWith(ClientPathSuffix, StringComparison.OrdinalIgnoreCase))
         {
